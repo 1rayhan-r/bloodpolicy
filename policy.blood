@@ -1,0 +1,201 @@
+/// bloodpolicy: a small capability policy engine. Rules are lines of the form
+/// `allow agent=claude cap=fs.read path=/srv/data/*`; deny beats allow; nothing
+/// matches means default deny. Every decision carries the rule that made it.
+namespace bloodpolicy
+
+@derive(Copy, std.Eq, std.Show)
+pub enum Effect { Allow, Deny }
+
+/// One policy rule. Each matcher is a glob; `*` matches anything.
+pub struct Rule {
+    effect: Effect,
+    agent: str,
+    cap: str,
+    path: str,
+    line: u64,
+}
+
+pub struct Policy {
+    rules: Vec<Rule>,
+    default_allow: bool,
+}
+
+@derive(Copy, std.Eq, std.Show)
+pub enum PolicyError {
+    BadEffect { line: u64 },
+    BadMatcher { line: u64 },
+    UnknownKey { line: u64 },
+    BadDefault { line: u64 },
+    BadUtf8 { line: u64 },
+}
+
+@derive(Copy, std.Eq, std.Show)
+pub enum Decision {
+    Allow { rule: u64 },
+    Deny { rule: u64 },
+}
+
+/// A question for the engine: can `agent` do `cap` on `path`?
+pub struct Request {
+    agent: str,
+    cap: str,
+    path: str,
+}
+
+struct Tok { a: u64, b: u64 }
+
+fn is_space(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\r'
+}
+
+fn next_token(d: [u8], mut i: u64, end: u64) -> Tok {
+    loop {
+        if i >= end { break }
+        if is_space(d[i]) { i += 1 } else { break }
+    }
+    let a: u64 = i
+    loop {
+        if i >= end { break }
+        if is_space(d[i]) { break }
+        i += 1
+    }
+    Tok { a: a, b: i }
+}
+
+fn slice_str(d: [u8], a: u64, b: u64, line: u64) -> str fails { PolicyError } {
+    try { std.text.from_utf8_slice(d[a..b])? } catch { _ => fail PolicyError.BadUtf8 { line: line } }
+}
+
+fn parse_line(d: [u8], start: u64, end: u64, line_no: u64, mut p: Policy) -> () fails { PolicyError } {
+    let i: u64 = start
+    let first = next_token(d, mut i, end)
+    if first.a >= first.b { return }
+    if d[first.a] == '#' { return }
+    let word = slice_str(d, first.a, first.b, line_no)?
+    if word == "default" {
+        let second = next_token(d, mut i, end)
+        if second.a >= second.b { fail PolicyError.BadDefault { line: line_no } }
+        let w = slice_str(d, second.a, second.b, line_no)?
+        if w == "deny" { p.default_allow = false } else if w == "allow" { p.default_allow = true } else { fail PolicyError.BadDefault { line: line_no } }
+        let extra = next_token(d, mut i, end)
+        if extra.a < extra.b { fail PolicyError.BadDefault { line: line_no } }
+        return
+    }
+    let effect: Effect = if word == "allow" { .Allow } else if word == "deny" { .Deny } else { fail PolicyError.BadEffect { line: line_no } }
+    let agent: str = "*"
+    let cap: str = "*"
+    let path: str = "*"
+    loop {
+        let t = next_token(d, mut i, end)
+        if t.a >= t.b { break }
+        let eq = std.bytes.find_byte(d, t.a, t.b, '=')
+        if eq >= t.b { fail PolicyError.BadMatcher { line: line_no } }
+        let key = slice_str(d, t.a, eq, line_no)?
+        let vs0: u64 = eq + 1
+        let ve0: u64 = t.b
+        let vs: u64 = if ve0 > vs0 + 1 && d[vs0] == '"' && d[ve0 - 1] == '"' { vs0 + 1 } else { vs0 }
+        let ve: u64 = if ve0 > vs0 + 1 && d[vs0] == '"' && d[ve0 - 1] == '"' { ve0 - 1 } else { ve0 }
+        let value = slice_str(d, vs, ve, line_no)?
+        if key == "agent" { agent = value }
+        else if key == "cap" { cap = value }
+        else if key == "path" { path = value }
+        else { fail PolicyError.UnknownKey { line: line_no } }
+    }
+    p.rules.push(Rule { effect: effect, agent: agent, cap: cap, path: path, line: line_no })
+}
+
+/// Parses policy text into a `Policy`.
+pub fn parse(src: str) -> Policy fails { PolicyError } {
+    let out = Policy { rules: [], default_allow: false }
+    let d: [u8] = src
+    let n = d.len()
+    let ls: u64 = 0
+    let line_no: u64 = 0
+    loop {
+        if ls >= n { break }
+        let nl = std.bytes.find_byte(d, ls, n, '\n')
+        let le: u64 = if nl >= n { n } else { nl }
+        line_no += 1
+        parse_line(d, ls, le, line_no, mut out)?
+        if nl >= n { break }
+        ls = nl + 1
+    }
+    out
+}
+
+fn glob_at(pat: str, pi: u64, s: str, si: u64) -> bool {
+    if pi >= pat.len() { si >= s.len() }
+    else if pat.byte(pi) == '*' {
+        loop (k: u64 = si) {
+            if glob_at(pat, pi + 1, s, k) { break true }
+            if k >= s.len() { break false }
+            continue(k + 1)
+        }
+    } else if si >= s.len() { false }
+    else if pat.byte(pi) == '?' || pat.byte(pi) == s.byte(si) { glob_at(pat, pi + 1, s, si + 1) }
+    else { false }
+}
+
+/// Glob match: `*` matches any run of bytes, `?` matches one byte.
+pub fn glob_match(pat: str, s: str) -> bool {
+    glob_at(pat, 0, s, 0)
+}
+
+fn rule_matches(rule: Rule, r: Request) -> bool {
+    glob_match(rule.agent, r.agent) && glob_match(rule.cap, r.cap) && glob_match(rule.path, r.path)
+}
+
+/// Decides a request: any matching deny wins; else the first matching allow; else the default.
+pub fn decide(p: Policy, r: Request) -> Decision {
+    let deny_line: u64 = 0
+    let allow_line: u64 = 0
+    for rule in p.rules {
+        if deny_line == 0 && rule_matches(rule, r) {
+            match rule.effect {
+                .Deny => { deny_line = rule.line }
+                .Allow => { if allow_line == 0 { allow_line = rule.line } }
+            }
+        }
+    }
+    if deny_line != 0 { Decision.Deny { rule: deny_line } }
+    else if allow_line != 0 { Decision.Allow { rule: allow_line } }
+    else if p.default_allow { Decision.Allow { rule: 0 } }
+    else { Decision.Deny { rule: 0 } }
+}
+
+/// True when the decision is an allow.
+pub fn allowed(d: Decision) -> bool {
+    match d {
+        .Allow { rule } => true,
+        .Deny { rule } => false,
+    }
+}
+
+/// A human- and LLM-readable explanation of a decision.
+pub fn explain(p: Policy, r: Request) -> str {
+    let b = std.bytes.Bytes.new()
+    let d = decide(p, r)
+    match d {
+        .Allow { rule } => {
+            b.push_str("allow ")
+            if rule == 0 { b.push_str("(default)") } else {
+                b.push_str("by rule on line ")
+                b.push_str(std.text.show(rule))
+            }
+        }
+        .Deny { rule } => {
+            b.push_str("deny ")
+            if rule == 0 { b.push_str("(default)") } else {
+                b.push_str("by rule on line ")
+                b.push_str(std.text.show(rule))
+            }
+        }
+    }
+    b.push_str(": ")
+    b.push_str(r.agent)
+    b.push_byte(':')
+    b.push_str(r.cap)
+    b.push_byte(' ')
+    b.push_str(r.path)
+    try { b.into_str()? } catch { _ => "?" }
+}

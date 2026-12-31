@@ -1,0 +1,62 @@
+namespace bloodpolicy
+
+/// Returns 1 when `src` is rejected by the parser, else 0.
+fn rejects(src: str) -> u64 {
+    let r = try { parse(src)? } catch { _ => return 1 }
+    0
+}
+
+test "glob matches literals, stars and question marks" {
+    assert glob_match("fs.read", "fs.read")
+    assert !glob_match("fs.read", "fs.writ")
+    assert glob_match("fs.*", "fs.read")
+    assert !glob_match("fs.*", "net.open")
+    assert glob_match("/srv/data/*", "/srv/data/report.csv")
+    assert !glob_match("/srv/data/*", "/srv/other/x")
+    assert glob_match("a?c", "abc")
+    assert !glob_match("a?c", "ac")
+    assert glob_match("*", "")
+    assert glob_match("*", "anything")
+    assert glob_match("a*b*c", "axxbyyc")
+    assert !glob_match("a*b*c", "axxbyy")
+}
+
+test "allow, deny precedence and rule line in the decision" {
+    let p = parse("allow agent=claude cap=fs.* path=/srv/*\ndeny agent=* cap=fs.write path=/srv/data/*")?
+    let ok = Request { agent: "claude", cap: "fs.read", path: "/srv/data/x" }
+    let no = Request { agent: "claude", cap: "fs.write", path: "/srv/data/x" }
+    assert allowed(decide(p, ok))
+    assert !allowed(decide(p, no))
+    assert decide(p, no) == Decision.Deny { rule: 2 }
+    assert decide(p, ok) == Decision.Allow { rule: 1 }
+}
+
+test "default is deny, default allow can be set" {
+    let p = parse("# empty policy")?
+    let r = Request { agent: "any", cap: "anything", path: "/" }
+    assert !allowed(decide(p, r))
+    let q = parse("default allow\ndeny agent=bot cap=net path=*")?
+    assert allowed(decide(q, Request { agent: "human", cap: "net", path: "/" }))
+    assert !allowed(decide(q, Request { agent: "bot", cap: "net", path: "/" }))
+}
+
+test "comments, blank lines and quoted values parse" {
+    let p = parse("\n# comment line\n  allow   agent=\"claude\"  cap=fs.*  path=/a/*\n\n")?
+    assert p.rules.len() == 1
+    assert allowed(decide(p, Request { agent: "claude", cap: "fs.read", path: "/a/b" }))
+}
+
+test "bad policies are rejected" {
+    assert rejects("permit agent=x") == 1
+    assert rejects("allow agent=x cap") == 1
+    assert rejects("allow role=admin") == 1
+    assert rejects("default maybe") == 1
+}
+
+test "explain names the deciding rule" {
+    let p = parse("allow agent=claude cap=fs.read path=/srv/data/*")?
+    let r = Request { agent: "claude", cap: "fs.read", path: "/srv/data/report.csv" }
+    assert explain(p, r) == "allow by rule on line 1: claude:fs.read /srv/data/report.csv"
+    let d = Request { agent: "claude", cap: "fs.write", path: "/srv/data/report.csv" }
+    assert explain(p, d) == "deny (default): claude:fs.write /srv/data/report.csv"
+}

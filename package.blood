@@ -1,0 +1,5 @@
+Package {
+    name: "bloodpolicy"
+    version: "0.1.0"
+    entry: "bloodpolicy.main"
+}

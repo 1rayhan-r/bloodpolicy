@@ -1,0 +1,8 @@
+namespace bloodpolicy
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let p = try { parse("allow agent=claude cap=fs.read path=/srv/data/*\ndeny agent=* cap=fs.write path=/srv/data/*")? } catch { _ => Policy { rules: [], default_allow: false } }
+    let r = Request { agent: "claude", cap: "fs.read", path: "/srv/data/report.csv" }
+    std.sys.Stdio.write_out(explain(p, r))?
+    std.sys.Stdio.write_out("\n")?
+}
