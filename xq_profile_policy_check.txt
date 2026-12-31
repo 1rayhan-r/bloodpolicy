@@ -1,0 +1,88 @@
+﻿To view keyboard shortcuts, press question mark
+View keyboard shortcuts
+Ray
+103 posts
+
+See new posts
+Ray
+@1camey_
+ray
+Joined December 2021
+49 Following
+8 Followers
+You aren’t verified yet 
+Get verified for boosted replies, analytics, ad-free browsing, and more. Upgrade your profile now.
+Posts 
+Replies
+Reposts
+Media
+Ray’s posts
+Ray
+@1camey_
+·
+10m
+no locks. no coordinator. just merges.
+
+bloodcrdt — six CRDTs in pure 
+@blood_lang
+: counters, LWW register, G-Set, 2P-Set, add-wins OR-Set.
+
+join laws property-tested (commutative · associative · idempotent)
+7/7 VM tests · zero deps
+
+https://github.com/1rayhan-r/bloodcrdt
+
+Ray
+@1camey_
+·
+21m
+wrote a CRDT library in 
+@blood_lang
+ 🩸
+
+G-Counter, PN-Counter, LWW register, G-Set, 2P-Set, OR-Set
+
+join laws property-tested over random replica states (commutative, associative, idempotent)
+zero deps, pure Blood, 7/7 tests on the VM engine
+From github.com
+Ray
+@1camey_
+·
+Dec 20
+@thsottiaux
+ can you please give users who are under 18 access to dots? thanks.
+You might like
+Linus LinusMediaGroup
+@linusgsebastian
+SpaceX
+@SpaceX
+Tucker Carlson
+
+@TuckerCarlson
+Show more
+Trending now
+What’s happening
+Trending in Canada
+Play $5
+Sports · Trending
+Stamkos
+Politics · Trending
+Americas
+115K posts
+The Legend of Zelda · Trending
+Minish Cap
+Show more
+Terms
+ ·
+Privacy
+ ·
+Cookies
+ ·
+Accessibility
+ ·
+Ads Info
+ ·
+
+More
+© 2026 X Corp.
+

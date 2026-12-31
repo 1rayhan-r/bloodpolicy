@@ -1,5 +1,7 @@
 # bloodpolicy
 
+[![Written in Blood](https://raw.githubusercontent.com/build-on-blood/brand-kit/main/bob-brand-kit/badges/written-in-blood.svg)](https://github.com/build-on-blood/awesome-blood)
+
 A small capability policy engine for Blood. Policies are plain text; decisions are
 explained — every answer names the rule that made it.
 

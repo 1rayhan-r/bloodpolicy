@@ -1,0 +1,8 @@
+﻿wrote a capability policy engine in @blood_lang 🩸
+
+plain-text policy: allow/deny rules, globs on agent · cap · path
+deny always wins; nothing matches → default deny
+every decision names the rule that made it
+6/6 VM tests, zero deps
+
+github.com/1rayhan-r/bloodpolicy
